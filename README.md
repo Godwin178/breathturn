@@ -37,7 +37,7 @@ No camera handy? Measure from a recorded clip instead: `POST /start` with `{"con
 - Camera starts only after an explicit consent tick + Start press; Stop ends the session immediately.
 - Frames are measured in memory and discarded. Nothing is recorded, stored, shared, or retained — no database, no files, no analytics.
 - The SDK connects to Presage only to authenticate the API key / validate the subscription; metric computation is on-device. Telemetry is disabled (`enableTelemetry: false`).
-- The API key lives only in the `SMARTSPECTRA_API_KEY` environment variable — never in code, logs, or the browser.
+- The API key lives only in the `SMARTSPECTRA_API_KEY` environment variable — never in code or logs. In token-gated demo mode (`DEMO_MODE=1`) it may instead be pasted into the page's password field: it travels over HTTPS into the server process memory for that one session only, is never stored/logged/broadcast, the field clears on Start, and Stop/timeout clears it from memory.
 - No optional AI services are used.
 
 ## License

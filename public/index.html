@@ -22,6 +22,10 @@ label{display:block;margin:12px 0}
   <div id="breathbar" aria-hidden="true"><div id="breathfill"></div></div>
   <p id="hint" aria-live="polite">Tick consent, then press Start.</p>
   <label><input type="checkbox" id="consent"> I consent to my camera being used on this device to measure breathing and pulse. Frames are measured in memory and discarded — nothing is recorded, stored, or shared.</label>
+  <label id="keyrow" hidden>Presage API key (demo only)
+    <input type="password" id="apikey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste key here — cleared when you press Start" style="display:block;width:100%;max-width:480px;padding:12px;border-radius:10px;border:1px solid #475569;background:#020617;color:#f1f5f9;margin-top:6px">
+    <span class="sub">Sent only to this app's server process over this secure link, held in memory for this one session, never stored or logged, cleared on Stop.</span>
+  </label>
   <button id="start">Start live camera</button>
   <button id="stop" class="secondary">Stop</button>
   <p class="sub">How it works: breathe in deeply and hold for a moment to turn to the next page. Breathe slowly and the text grows larger and calmer. If your pulse rises sharply, BreathTurn pauses and suggests a rest. Wellness information only — not a medical device, no diagnosis.</p>
@@ -42,14 +46,19 @@ function show(){$('reader').textContent=pages[page];$('pageno').textContent=page
 function turn(d){page=Math.min(pages.length-1,Math.max(0,page+d));show();}
 show();
 document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')turn(1);if(e.key==='ArrowLeft')turn(-1);});
+// Demo link carries a one-time token in the URL fragment (#t=...). Fragments are
+// never sent to the server or written to logs; we pass it as a header instead.
+const demoToken=new URLSearchParams(location.hash.slice(1)).get('t');
+if(demoToken){$('keyrow').hidden=false;$('start').textContent='Start demo';history.replaceState(null,'',location.pathname);}
+const authHeaders=demoToken?{'x-demo-token':demoToken}:{};
 $('start').onclick=async()=>{
   if(!$('consent').checked){$('hint').textContent='Please tick the consent box first.';return;}
-  await fetch('/start',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true,mode:'camera'})});
+  const keyEl=$('apikey');const apiKey=keyEl.value.trim();keyEl.value='';
+  const r=await fetch('/start',{method:'POST',headers:{'content-type':'application/json',...authHeaders},body:JSON.stringify({consent:true,mode:demoToken?'file':'camera',apiKey:apiKey||undefined})});
+  if(!r.ok){const e=await r.json().catch(()=>({}));$('hint').textContent=e.error||'Start failed.';}
 };
-$('stop').onclick=()=>fetch('/stop',{method:'POST'});
-const es=new EventSource('/events');
-es.onmessage=e=>{
-  const s=JSON.parse(e.data);
+$('stop').onclick=()=>fetch('/stop',{method:'POST',headers:authHeaders});
+function handle(s){
   if(s.breathingRate)$('br').textContent=s.breathingRate;
   if(s.pulseRate)$('pr').textContent=s.pulseRate;
   if(s.hint)$('hint').textContent=s.hint;
@@ -64,5 +73,12 @@ es.onmessage=e=>{
     // Slow breathing -> larger, calmer text. Fast -> normal size.
     $('reader').style.fontSize=s.breathingRate<12?'1.9rem':s.breathingRate>20?'1.35rem':'1.6rem';
   }
-};
+}
+if(demoToken){
+  // EventSource cannot set headers, so poll /state with the token header.
+  setInterval(async()=>{try{const r=await fetch('/state',{headers:authHeaders});if(r.ok)handle(await r.json());}catch{}},700);
+}else{
+  const es=new EventSource('/events');
+  es.onmessage=e=>handle(JSON.parse(e.data));
+}
 </script></body></html>
