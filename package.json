@@ -1,0 +1,16 @@
+{
+  "name": "breathturn",
+  "version": "1.0.0",
+  "description": "Hands-free reading paced by live breathing via Presage SmartSpectra",
+  "main": "index.js",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@smartspectra/node-sdk": "^3.5.0"
+  },
+  "type": "module"
+}

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BreathTurn — hands-free reading paced by your breath</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0f172a;color:#f1f5f9;margin:0;padding:24px;line-height:1.6}
+h1{font-size:2rem;margin:0 0 4px}.sub{color:#94a3b8}
+.panel{background:#1e293b;border-radius:16px;padding:20px;margin:16px 0}
+#reader{font-size:1.6rem;min-height:220px;background:#020617;border:2px solid #334155;border-radius:16px;padding:28px}
+button{font-size:1.1rem;padding:12px 22px;border-radius:12px;border:0;background:#38bdf8;color:#082f49;font-weight:700;cursor:pointer}
+button.secondary{background:#334155;color:#f1f5f9}
+.big{font-size:2.4rem;font-weight:800}
+#breathbar{height:18px;background:#334155;border-radius:9px;overflow:hidden}
+#breathfill{height:100%;width:0;background:#4ade80;transition:width .2s}
+label{display:block;margin:12px 0}
+:focus-visible{outline:3px solid #facc15;outline-offset:2px}
+</style></head><body>
+<h1>🌬️ BreathTurn</h1>
+<p class="sub">Hands-free reading for people who cannot easily tap, swipe, or hold a device. Your live breathing — measured by the Presage SmartSpectra SDK from an ordinary camera — turns the page. No wearables, nothing touching you.</p>
+
+<div class="panel" role="region" aria-label="Live signals">
+  <div>Breathing rate: <span class="big" id="br">—</span> breaths/min &nbsp;·&nbsp; Pulse: <span class="big" id="pr">—</span> bpm</div>
+  <div id="breathbar" aria-hidden="true"><div id="breathfill"></div></div>
+  <p id="hint" aria-live="polite">Tick consent, then press Start.</p>
+  <label><input type="checkbox" id="consent"> I consent to my camera being used on this device to measure breathing and pulse. Frames are measured in memory and discarded — nothing is recorded, stored, or shared.</label>
+  <button id="start">Start live camera</button>
+  <button id="stop" class="secondary">Stop</button>
+  <p class="sub">How it works: breathe in deeply and hold for a moment to turn to the next page. Breathe slowly and the text grows larger and calmer. If your pulse rises sharply, BreathTurn pauses and suggests a rest. Wellness information only — not a medical device, no diagnosis.</p>
+</div>
+
+<div id="reader" tabindex="0" aria-live="polite"></div>
+<p class="sub">Page <span id="pageno">1</span> of <span id="pagetotal"></span> · Keyboard: ← → also turn pages.</p>
+
+<script>
+const pages=[
+"Chapter One. The river was quiet that morning, and Adaeze counted her breaths the way her grandmother had taught her — one for the water, one for the sky.",
+"She could not hold the book for long; her hands tired quickly. So the book learned to listen to her breathing instead, and turned its own pages.",
+"Every deep breath carried her forward. Every slow breath made the words bigger, softer, easier to rest inside.",
+"By the last page she was not thinking about the device at all. She was only reading — which was the whole point."];
+let page=0,lastTurn=0,baseline=null;
+const $=id=>document.getElementById(id);
+function show(){$('reader').textContent=pages[page];$('pageno').textContent=page+1;$('pagetotal').textContent=pages.length;}
+function turn(d){page=Math.min(pages.length-1,Math.max(0,page+d));show();}
+show();
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')turn(1);if(e.key==='ArrowLeft')turn(-1);});
+$('start').onclick=async()=>{
+  if(!$('consent').checked){$('hint').textContent='Please tick the consent box first.';return;}
+  await fetch('/start',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true,mode:'camera'})});
+};
+$('stop').onclick=()=>fetch('/stop',{method:'POST'});
+const es=new EventSource('/events');
+es.onmessage=e=>{
+  const s=JSON.parse(e.data);
+  if(s.breathingRate)$('br').textContent=s.breathingRate;
+  if(s.pulseRate)$('pr').textContent=s.pulseRate;
+  if(s.hint)$('hint').textContent=s.hint;
+  if(s.chest!=null){
+    if(baseline===null)baseline=s.chest;
+    const depth=Math.min(1,Math.abs(s.chest-baseline));
+    $('breathfill').style.width=(depth*100)+'%';
+    // A deep inhale (large chest movement) turns the page, max once per 3s.
+    if(depth>0.65&&Date.now()-lastTurn>3000){lastTurn=Date.now();turn(1);}
+  }
+  if(s.breathingRate){
+    // Slow breathing -> larger, calmer text. Fast -> normal size.
+    $('reader').style.fontSize=s.breathingRate<12?'1.9rem':s.breathingRate>20?'1.35rem':'1.6rem';
+  }
+};
+</script></body></html>
